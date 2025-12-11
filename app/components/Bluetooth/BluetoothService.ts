@@ -1,0 +1,80 @@
+export interface BluetoothDevice {
+    id: string;
+    name: string;
+    connected: boolean;
+  }
+  
+  export class BluetoothService {
+    private device: BluetoothDevice | null = null;
+    private server: BluetoothRemoteGATTServer | null = null;
+    private service: BluetoothRemoteGATTService | null = null;
+    private characteristic: BluetoothRemoteGATTCharacteristic | null = null;
+  
+    async requestDevice(): Promise<BluetoothDevice | null> {
+      try {
+        if (!navigator.bluetooth) {
+          throw new Error('مرورگر شما از Web Bluetooth API پشتیبانی نمی‌کند');
+        }
+  
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: ['0000110e-0000-1000-8000-00805f9b34fb'] // A2DP Source
+        });
+  
+        this.device = {
+          id: device.id,
+          name: device.name || 'دستگاه ناشناخته',
+          connected: false
+        };
+  
+        return this.device;
+      } catch (error) {
+        console.error('خطا در اتصال به بلوتوث:', error);
+        throw error;
+      }
+    }
+  
+    async connect(): Promise<void> {
+      if (!this.device) {
+        throw new Error('دستگاهی انتخاب نشده است');
+      }
+  
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: ['0000110e-0000-1000-8000-00805f9b34fb']
+        });
+  
+        this.server = await device.gatt?.connect() || null;
+        
+        if (this.server) {
+          this.device.connected = true;
+          console.log('اتصال موفقیت‌آمیز بود');
+        }
+      } catch (error) {
+        console.error('خطا در اتصال:', error);
+        throw error;
+      }
+    }
+  
+    async disconnect(): Promise<void> {
+      if (this.server) {
+        this.server.disconnect();
+        this.server = null;
+        this.service = null;
+        this.characteristic = null;
+        
+        if (this.device) {
+          this.device.connected = false;
+        }
+      }
+    }
+  
+    getCurrentDevice(): BluetoothDevice | null {
+      return this.device;
+    }
+  
+    isConnected(): boolean {
+      return this.device?.connected || false;
+    }
+  }
