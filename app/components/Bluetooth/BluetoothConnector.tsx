@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Bluetooth, Search, XCircle, CheckCircle } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Bluetooth, Search, XCircle, CheckCircle, AlertCircle } from 'lucide-react'
 
 interface BluetoothConnectorProps {
   onConnectionChange: (connected: boolean, deviceName?: string) => void
@@ -12,10 +12,34 @@ export default function BluetoothConnector({ onConnectionChange }: BluetoothConn
   const [isConnected, setIsConnected] = useState(false)
   const [deviceName, setDeviceName] = useState('')
   const [error, setError] = useState('')
+  const [isBluetoothSupported, setIsBluetoothSupported] = useState(false)
+
+  useEffect(() => {
+    // بررسی پشتیبانی مرورگر از Web Bluetooth API
+    const checkBluetoothSupport = () => {
+      if (typeof window !== 'undefined') {
+        // بررسی با روش ایمن
+        const isSupported = 'bluetooth' in navigator
+        setIsBluetoothSupported(isSupported)
+        
+        if (!isSupported) {
+          setError('مرورگر شما از Web Bluetooth API پشتیبانی نمی‌کند. لطفا از Chrome (نسخه 56+) یا Edge (نسخه 79+) استفاده کنید.')
+        }
+      }
+    }
+
+    checkBluetoothSupport()
+  }, [])
 
   const scanForDevices = async () => {
-    if (!navigator.bluetooth) {
-      setError('مرورگر شما از Web Bluetooth API پشتیبانی نمی‌کند. لطفا از Chrome یا Edge استفاده کنید.')
+    // بررسی مجدد پشتیبانی
+    if (typeof window === 'undefined') {
+      setError('این کد فقط در مرورگر قابل اجراست')
+      return
+    }
+
+    if (!('bluetooth' in navigator)) {
+      setError('Web Bluetooth API در این مرورگر پشتیبانی نمی‌شود')
       return
     }
 
@@ -25,41 +49,50 @@ export default function BluetoothConnector({ onConnectionChange }: BluetoothConn
     try {
       console.log('درخواست دستگاه بلوتوث...')
       
-      const device = await navigator.bluetooth.requestDevice({
+      // استفاده از نوع any برای دور زدن خطای TypeScript
+      const nav = navigator as any
+      
+      const device = await nav.bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: ['0000110e-0000-1000-8000-00805f9b34fb'] // A2DP سرویس صوتی
       })
 
       console.log('دستگاه انتخاب شد:', device.name)
-      setDeviceName(device.name || 'دستگاه ناشناخته')
+      setDeviceName(device.name || 'دستگاه بلوتوث')
 
       // اتصال به دستگاه
       console.log('در حال اتصال...')
-      const server = await device.gatt?.connect()
-      
-      if (server) {
-        setIsConnected(true)
-        setIsScanning(false)
-        onConnectionChange(true, device.name || 'دستگاه بلوتوث')
+      if (device.gatt) {
+        const server = await device.gatt.connect()
         
-        // گوش دادن به قطع شدن اتصال
-        device.addEventListener('gattserverdisconnected', () => {
-          setIsConnected(false)
-          onConnectionChange(false)
-          setError('اتصال قطع شد')
-        })
+        if (server) {
+          setIsConnected(true)
+          setIsScanning(false)
+          onConnectionChange(true, device.name || 'دستگاه بلوتوث')
+          
+          // گوش دادن به قطع شدن اتصال
+          device.addEventListener('gattserverdisconnected', () => {
+            setIsConnected(false)
+            onConnectionChange(false)
+            setError('اتصال قطع شد')
+          })
 
-        console.log('اتصال موفقیت‌آمیز بود!')
+          console.log('اتصال موفقیت‌آمیز بود!')
+        }
       }
     } catch (err: any) {
       console.error('خطا:', err)
-      setError(err.message || 'خطا در اتصال به دستگاه')
       setIsScanning(false)
       
+      // مدیریت خطاهای مختلف
       if (err.name === 'NotFoundError') {
-        setError('دستگاه بلوتوثی یافت نشد. لطفا مطمئن شوید اسپیکر روشن و قابل کشف است.')
+        setError('دستگاه بلوتوثی یافت نشد. لطفا مطمئن شوید:')
       } else if (err.name === 'SecurityError') {
-        setError('خطای امنیتی. لطفا از HTTPS استفاده کنید یا تنظیمات مرورگر را بررسی کنید.')
+        setError('خطای امنیتی. لطفا:')
+      } else if (err.name === 'NetworkError') {
+        setError('خطای شبکه. اتصال خود را بررسی کنید.')
+      } else {
+        setError(`خطا: ${err.message || 'خطای ناشناخته'}`)
       }
     }
   }
@@ -68,6 +101,7 @@ export default function BluetoothConnector({ onConnectionChange }: BluetoothConn
     setIsConnected(false)
     setDeviceName('')
     onConnectionChange(false)
+    setError('')
   }
 
   return (
@@ -75,8 +109,12 @@ export default function BluetoothConnector({ onConnectionChange }: BluetoothConn
       <div className="flex flex-col md:flex-row gap-4">
         <button
           onClick={scanForDevices}
-          disabled={isScanning || isConnected}
-          className={`flex-1 py-3 rounded-xl font-bold transition-all flex items-center justify-center space-x-2 space-x-reverse ${isScanning || isConnected ? 'bg-gray-700 cursor-not-allowed' : 'bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600'}`}
+          disabled={isScanning || isConnected || !isBluetoothSupported}
+          className={`flex-1 py-3 rounded-xl font-bold transition-all flex items-center justify-center space-x-2 space-x-reverse ${
+            isScanning || isConnected || !isBluetoothSupported 
+              ? 'bg-gray-700 cursor-not-allowed' 
+              : 'bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600'
+          }`}
         >
           {isScanning ? (
             <>
@@ -124,25 +162,67 @@ export default function BluetoothConnector({ onConnectionChange }: BluetoothConn
       {/* پیام خطا */}
       {error && (
         <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl">
-          <div className="flex items-center space-x-2 space-x-reverse text-red-400">
-            <XCircle className="w-5 h-5" />
-            <p>{error}</p>
+          <div className="flex items-start space-x-2 space-x-reverse">
+            <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
+            <div>
+              <p className="text-red-400 font-medium mb-2">خطا در اتصال</p>
+              <p className="text-sm text-red-300">{error}</p>
+              
+              {error.includes('یافت نشد') && (
+                <ul className="text-sm text-red-300 mt-2 pr-4 space-y-1">
+                  <li>• اسپیکر بلوتوث روشن باشد</li>
+                  <li>• اسپیکر در حالت Pairing/Discovery باشد</li>
+                  <li>• اسپیکر به دستگاه دیگری متصل نباشد</li>
+                  <li>• فاصله شما از اسپیکر کم باشد</li>
+                </ul>
+              )}
+              
+              {error.includes('امنیتی') && (
+                <ul className="text-sm text-red-300 mt-2 pr-4 space-y-1">
+                  <li>• از HTTPS استفاده کنید (نه HTTP)</li>
+                  <li>• در Chrome: chrome://flags/#enable-experimental-web-platform-features را فعال کنید</li>
+                  <li>• در تنظیمات سایت، مجوز Bluetooth را Allow کنید</li>
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* وضعیت پشتیبانی مرورگر */}
+      {!isBluetoothSupported && !error && (
+        <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl">
+          <div className="flex items-center space-x-2 space-x-reverse">
+            <AlertCircle className="w-5 h-5 text-yellow-400" />
+            <div>
+              <p className="text-yellow-400 font-medium">توجه: نیاز به مرورگر خاص</p>
+              <p className="text-sm text-yellow-300 mt-1">
+                این قابلیت فقط در مرورگرهای زیر کار می‌کند:
+              </p>
+              <ul className="text-sm text-yellow-300 mt-2 pr-4 space-y-1">
+                <li>• Google Chrome (نسخه 56 به بالا)</li>
+                <li>• Microsoft Edge (نسخه 79 به بالا)</li>
+                <li>• Opera (نسخه 43 به بالا)</li>
+              </ul>
+            </div>
           </div>
         </div>
       )}
 
       {/* راهنمای اتصال */}
-      {!isConnected && !isScanning && (
+      {isBluetoothSupported && !isConnected && !isScanning && !error && (
         <div className="text-sm text-gray-400 space-y-2">
-          <p>✅ مطمئن شوید اسپیکر بلوتوث:</p>
+          <div className="flex items-center space-x-2 space-x-reverse">
+            <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+            <p className="font-medium">راهنمای اتصال:</p>
+          </div>
           <ul className="list-disc pr-6 space-y-1">
-            <li>روشن باشد</li>
-            <li>در حالت Pairing/Discovery باشد</li>
-            <li>به اینترنت دستگاه متصل باشد</li>
+            <li>اسپیکر بلوتوث خود را روشن کنید</li>
+            <li>مطمئن شوید اسپیکر در حالت Pairing است (معمولا چراغ چشمک‌زن)</li>
+            <li>اسپیکر را از سایر دستگاه‌ها قطع کنید</li>
+            <li>دکمه "جستجوی بلوتوث" را بزنید</li>
+            <li>اسپیکر خود را از لیست انتخاب کنید</li>
           </ul>
-          <p className="pt-2 text-yellow-400">
-            ⚠️ این قابلیت فقط در مرورگرهای Chrome و Edge (نسخه 89+) کار می‌کند
-          </p>
         </div>
       )}
     </div>

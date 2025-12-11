@@ -94,4 +94,25 @@ export function Keyboard({ onTextChange, initialText = '' }: KeyboardProps) {
       <div className="grid grid-cols-12 gap-2 p-4 glass-effect rounded-2xl">
         {getCurrentLayout().map((row, rowIndex) => (
           <div key={rowIndex} className="col-span-12 grid grid-cols-12 gap-2">
-            {row.map((keyConfig, keyIndex) =>
+            {row.map((keyConfig, keyIndex) => (
+              <div 
+                key={keyIndex} 
+                className={`${keyConfig.className || 'col-span-1'}`}
+              >
+                <Key config={keyConfig} onPress={handleKeyPress} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="text-center text-sm text-slate-400">
+        <div className="flex items-center justify-center space-x-2 space-x-reverse">
+          <Globe className="w-4 h-4" />
+          <span>زبان فعلی: {mode === 'persian' ? 'فارسی' : mode === 'english' ? 'انگلیسی' : 'اعداد'}</span>
+        </div>
+        <p className="mt-2">برای تغییر زبان از دکمه "123" یا "فا" استفاده کنید</p>
+      </div>
+    </div>
+  )
+}

@@ -6,9 +6,9 @@ export interface BluetoothDevice {
   
   export class BluetoothService {
     private device: BluetoothDevice | null = null;
-    private server: BluetoothRemoteGATTServer | null = null;
-    private service: BluetoothRemoteGATTService | null = null;
-    private characteristic: BluetoothRemoteGATTCharacteristic | null = null;
+    private server: any = null; // از any استفاده می‌کنیم تا TypeScript ایراد نگیرد
+    private service: any = null;
+    private characteristic: any = null;
   
     async requestDevice(): Promise<BluetoothDevice | null> {
       try {
@@ -16,7 +16,10 @@ export interface BluetoothDevice {
           throw new Error('مرورگر شما از Web Bluetooth API پشتیبانی نمی‌کند');
         }
   
-        const device = await navigator.bluetooth.requestDevice({
+        // استفاده از any برای navigator.bluetooth
+        const nav = navigator as any;
+        
+        const device = await nav.bluetooth.requestDevice({
           acceptAllDevices: true,
           optionalServices: ['0000110e-0000-1000-8000-00805f9b34fb'] // A2DP Source
         });
@@ -40,12 +43,14 @@ export interface BluetoothDevice {
       }
   
       try {
-        const device = await navigator.bluetooth.requestDevice({
+        const nav = navigator as any;
+        
+        const device = await nav.bluetooth.requestDevice({
           acceptAllDevices: true,
           optionalServices: ['0000110e-0000-1000-8000-00805f9b34fb']
         });
   
-        this.server = await device.gatt?.connect() || null;
+        this.server = await device.gatt?.connect();
         
         if (this.server) {
           this.device.connected = true;
@@ -76,5 +81,25 @@ export interface BluetoothDevice {
   
     isConnected(): boolean {
       return this.device?.connected || false;
+    }
+  
+    // متد برای ارسال داده به بلوتوث (برای صوت)
+    async sendAudioData(audioData: Uint8Array): Promise<void> {
+      if (!this.characteristic) {
+        throw new Error('اتصال بلوتوث برقرار نیست');
+      }
+  
+      try {
+        // اینجا باید کد ارسال داده به characteristic مناسب نوشته شود
+        // برای صوت معمولا از سرویس A2DP استفاده می‌شود
+        console.log('ارسال داده صوتی به بلوتوث:', audioData.length, 'بایت');
+        
+        // در اینجا باید با توجه به سرویس و characteristic دستگاه کد مناسب نوشته شود
+        // این یک نمونه ساده است
+        // await this.characteristic.writeValue(audioData);
+      } catch (error) {
+        console.error('خطا در ارسال داده صوتی:', error);
+        throw error;
+      }
     }
   }
